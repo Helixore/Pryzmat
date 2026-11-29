@@ -6,7 +6,7 @@ from db_models.models import StudentClass, Student, Parent
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 
-from typing import List
+from typing import List, Annotated
 
 from auth import ACCESS_TOKEN_EXPIRE_MINUTES, Token, authenticate_user, create_access_token, get_current_active_user, get_password_hash
 from database import get_session
@@ -15,8 +15,8 @@ from models.user import UserCreate, UserView
 
 router = APIRouter(prefix="/studentclass")
 
-@router.get("/get/all", tags=["StudentClass", "View", "All"])
-def get_all_classes(current_user: User = Depends(get_current_active_user)) -> List[StudentClassView]:
+@router.get("/all", tags=["StudentClass", "View", "All"])
+def get_all_classes(current_user: Annotated[User, Depends(get_current_active_user)]) -> List[StudentClassView]:
     if current_user.role in (UserRole.ADMIN, UserRole.PRINCIPAL, UserRole.TEACHER):
         with get_session() as session:
             classes = session.execute(select(StudentClass).options(selectinload(StudentClass.students))).scalars().all()
@@ -32,8 +32,8 @@ def get_all_classes(current_user: User = Depends(get_current_active_user)) -> Li
             else:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to view student classes.")
 
-@router.get("/get/{class_id}", tags=["StudentClass", "View", "Single"])
-def get_class(class_id: int, current_user: User = Depends(get_current_active_user)) -> StudentClassView:
+@router.get("/{class_id}", tags=["StudentClass", "View", "Single"])
+def get_class(class_id: int, current_user: Annotated[User, Depends(get_current_active_user)]) -> StudentClassView:
     with get_session() as session:
         cls = session.execute(select(StudentClass).options(selectinload(StudentClass.students)).filter(StudentClass.id == class_id)).scalars().one_or_none()
         if not cls:
@@ -54,7 +54,7 @@ def get_class(class_id: int, current_user: User = Depends(get_current_active_use
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to view this student class.")
 
 @router.post("/create", tags=["StudentClass", "Create"])
-def create_class(class_data: StudentClassCreate, current_user: User = Depends(get_current_active_user)) -> StudentClassView:
+def create_class(class_data: StudentClassCreate, current_user: Annotated[User, Depends(get_current_active_user)]) -> StudentClassView:
     if current_user.role in (UserRole.ADMIN, UserRole.PRINCIPAL):
         with get_session() as session:
             if class_data.teacher_id is not None:
@@ -72,3 +72,16 @@ def create_class(class_data: StudentClassCreate, current_user: User = Depends(ge
             return new_class
     else:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to create a student class.")
+
+@router.delete("/{class_id}/disable", tags=["StudentClass", "Disable"])
+def disable_class(class_id: int, current_user: Annotated[User, Depends(get_current_active_user)]) -> StudentClassView:
+    if current_user.role in (UserRole.ADMIN, UserRole.PRINCIPAL):
+        with get_session() as session:
+            cls = session.execute(select(StudentClass).where(StudentClass.id == class_id)).scalars().one_or_none()
+            if not cls:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student class not found.")
+            cls.disabled = True
+            session.commit()
+            return cls
+    else:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to disable a student class.")

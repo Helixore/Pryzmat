@@ -86,6 +86,7 @@ class StudentClass(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     year: Mapped[int] = mapped_column(Integer)
     symbol: Mapped[str] = mapped_column(String(10))
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="False")
 
     homeroom_teacher: Mapped["Teacher | None"] = relationship(
         back_populates="form_tutor",
@@ -125,7 +126,8 @@ class Schedule(Base):
     date_from: Mapped[date] = mapped_column(Date)
     date_to: Mapped[date] = mapped_column(Date)
     approved: Mapped[bool] = mapped_column(Boolean, default=False)
-
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="False")
+    
     student_class: Mapped["StudentClass"] = relationship(
         back_populates="schedules"
     )
@@ -219,6 +221,7 @@ class Subject(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(32))
     hours: Mapped[int] = mapped_column(Integer)
+    difficulty: Mapped[int] = mapped_column(Integer)
 
     teacher_id: Mapped[int | None] = mapped_column(
         ForeignKey("teachers.id", ondelete="SET NULL"),
@@ -243,10 +246,6 @@ class Subject(Base):
     )
 
     grades: Mapped[list["Grade"]] = relationship(
-        back_populates="subject"
-    )
-
-    presences: Mapped[list["Presence"]] = relationship(
         back_populates="subject"
     )
 
@@ -320,7 +319,7 @@ class Lesson(Base):
         nullable=True,
     )
 
-    theme: Mapped[str] = mapped_column(String(256))
+    theme: Mapped[str | None] = mapped_column(String(256), nullable=True)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     dateTimeFrom: Mapped[datetime] = mapped_column(DateTime)
     dateTimeTo: Mapped[datetime] = mapped_column(DateTime)
@@ -447,6 +446,7 @@ class Grade(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     value: Mapped[float] = mapped_column(Float)
+    weight: Mapped[float] = mapped_column(Float)
     description: Mapped[str] = mapped_column(String(256))
 
     student_id: Mapped[int] = mapped_column(
@@ -490,8 +490,10 @@ class Presence(Base):
         default=datetime.utcnow,
     )
 
-    subject_id: Mapped[int] = mapped_column(
-        ForeignKey("subjects.id", ondelete="CASCADE")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
     )
 
     student_id: Mapped[int | None] = mapped_column(
@@ -502,10 +504,6 @@ class Presence(Base):
     lesson_id: Mapped[int | None] = mapped_column(
         ForeignKey("lessons.id", ondelete="SET NULL"),
         nullable=True,
-    )
-
-    subject: Mapped["Subject"] = relationship(
-        back_populates="presences"
     )
 
     student: Mapped["Student | None"] = relationship(
@@ -545,6 +543,12 @@ class ConductEntry(Base):
     date_of_issue: Mapped[datetime] = mapped_column(
         DateTime,
         default=datetime.utcnow,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
     )
 
     student_id: Mapped[int | None] = mapped_column(
@@ -692,3 +696,9 @@ class Quiz(Base):
     lesson: Mapped["Lesson"] = relationship(
         back_populates="quiz"
     )
+
+class Break(Base):
+    __tablename__ = "breaks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    interval: Mapped[int] = mapped_column(Integer)
+    after_lesson: Mapped[int] = mapped_column(Integer)
