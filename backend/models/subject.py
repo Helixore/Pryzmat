@@ -20,12 +20,12 @@ class SubjectView(BaseModel):
     hours: int
     difficulty: int
     teacher: UserBasicStub | None = None
+    disabled: bool
 
 class SubjectDetailedView(SubjectView):
     student_class: StudentClassStub | None = None
     lessons: List[LessonStub] | None = None
     grades: List[GradeStub] | None = None
-    presences: List[PresenceStub] | None = None
     substitutions: List[SubstitutionStub] | None = None
 
 class SubjectUpdate(BaseModel):

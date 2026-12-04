@@ -23,7 +23,9 @@ def show_self(current_user: Annotated[User, Depends(get_current_active_user)]) -
     return current_user
 
 @router.post("/create", tags=["User", "Create"])
-def register_user(data: UserCreate):
+def register_user(data: UserCreate, current_user: Annotated[User, Depends(get_current_active_user)]):
+    if current_user.role not in (UserRole.ADMIN, UserRole.PRINCIPAL):
+        raise HTTPException(401, "You're not allowed to create a user.")
     class_dict = {
         UserRole.ADMIN: Admin,
         UserRole.PRINCIPAL: Principal,

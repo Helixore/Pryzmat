@@ -6,7 +6,7 @@ from models.schedule import ScheduleView, ScheduleCreate
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, false
+from sqlalchemy import select, update
 from typing import List, Annotated
 from helpers.generators import generate_daily_schedule, generate_schedule
 
@@ -23,10 +23,10 @@ def get_schedules(current_user: Annotated[User, Depends(get_current_active_user)
     else:
         with get_session() as session:
             if isinstance(current_user, Parent):
-                schedules = session.execute(select(Schedule).where(Schedule.student_class.any(StudentClass.students.any(Student.parent_id == current_user.id)))).scalars().all()
+                schedules = session.execute(select(Schedule).where(Schedule.student_class.has(StudentClass.students.any(Student.parents.any(Parent.id == current_user.id))))).scalars().all()
                 return schedules
             elif isinstance(current_user, Student):
-                schedules = session.execute(select(Schedule).where(Schedule.student_class.any(StudentClass.students.any(Student.id == current_user.id)))).scalars().all()
+                schedules = session.execute(select(Schedule).where(Schedule.student_class.has(StudentClass.students.any(Student.id == current_user.id)))).scalars().all()
                 return schedules
             else:
                 raise HTTPException(401, "You don't have permission to view schedules.")
@@ -43,13 +43,13 @@ def get_schedule(schedule_id: int, current_user: Annotated[User, Depends(get_cur
     elif current_user.role in (UserRole.STUDENT, UserRole.PARENT):
         with get_session() as session:
             if isinstance(current_user, Student):
-                query = select(Schedule).options(selectinload(Schedule.student_class), selectinload(Schedule.lessons)).where(Schedule.id == schedule_id & Schedule.student_class.any(StudentClass.students.any(Student.id == current_user.id)))
+                query = select(Schedule).options(selectinload(Schedule.student_class), selectinload(Schedule.lessons)).where((Schedule.id == schedule_id) & (Schedule.student_class.has(StudentClass.students.any(Student.id == current_user.id))))
                 schedule = session.execute(query).scalars().one_or_none()
                 if not schedule:
                     raise HTTPException(404, "Schedule not found")
                 return schedule
             elif isinstance(current_user, Parent):
-                query = select(Schedule).options(selectinload(Schedule.student_class), selectinload(Schedule.lessons)).where(Schedule.id == schedule_id & Schedule.student_class.any(StudentClass.students.any(Student.parent_id == current_user.id)))
+                query = select(Schedule).options(selectinload(Schedule.student_class), selectinload(Schedule.lessons)).where((Schedule.id == schedule_id) & (Schedule.student_class.has(StudentClass.students.any(Student.parents.any(Parent.id == current_user.id)))))
                 schedule = session.execute(query).scalars().one_or_none()
                 if not schedule:
                     raise HTTPException(404, "Schedule not found")
@@ -64,15 +64,15 @@ def create_schedule(data: ScheduleCreate, current_user: Annotated[User, Depends(
             studentClass = session.execute(select(StudentClass).where(StudentClass.id == data.student_class_id)).scalars().one_or_none()
             if not studentClass:
                 raise HTTPException(404, "Student class not found.")
-            existingSchedules = session.execute(select(Schedule).where(Schedule.student_class.any(StudentClass.id == data.student_class_id))).scalars().all()
+            existingSchedules = session.execute(select(Schedule).where(Schedule.student_class.has(StudentClass.id == data.student_class_id))).scalars().all()
             if existingSchedules:
                 raise HTTPException(401, "Schedule for this student class already exists.")
-            if data.generate == false:
+            if not data.generate:
                 newSchedule = Schedule()
                 newSchedule.semester = data.semester
                 newSchedule.date_from = data.date_from
                 newSchedule.date_to = data.date_to
-                newSchedule.approved = false
+                newSchedule.approved = False
                 newSchedule.student_class_id = studentClass.id
                 newSchedule.student_class = studentClass
                 newSchedule.lessons = []
@@ -84,20 +84,29 @@ def create_schedule(data: ScheduleCreate, current_user: Annotated[User, Depends(
                 newSchedule.semester = data.semester
                 newSchedule.date_from = data.date_from
                 newSchedule.date_to = data.date_to
-                newSchedule.approved = false
+                newSchedule.approved = False
                 newSchedule.student_class_id = studentClass.id
                 newSchedule.student_class = studentClass
                 newSchedule.lessons = []
                 session.add(newSchedule)
                 session.flush()
                 session.refresh(newSchedule)
-                query = select(Subject).options(selectinload(Subject.student_class), selectinload(Subject.teacher)).where(Subject.student_class.any(StudentClass.id == studentClass.id))
+                query = select(Subject).options(selectinload(Subject.student_class), selectinload(Subject.teacher)).where(Subject.student_class.has(StudentClass.id == studentClass.id))
                 subjects: List[Subject] = session.execute(query).scalars().all()
-                teachers: List[Teacher] = [subject.teacher for subject in subjects]
+                teacher_weight: dict[Teacher, int] = {}
+                for subject in subjects:
+                    teacher = subject.teacher
+                    if not teacher:
+                        continue
+                    if teacher_weight.get(teacher):
+                        teacher_weight[teacher] = teacher_weight[teacher] + 1
+                    else:
+                        teacher_weight[teacher] = 1
+                
                 breaks = session.execute(select(Break)).scalars().all()
-                lessons = generate_schedule(subjects, teachers, newSchedule, breaks, data.daily_limit_weight, data.teacher_wear_threshold, data.daily_lesson_target, data.default_lesson_duration)
+                lessons = generate_schedule(subjects, teacher_weight, newSchedule, breaks, data.daily_limit_weight, data.teacher_wear_threshold, data.daily_lesson_target, data.default_lesson_duration)
                 for array in lessons:
-                    session.add(array)
+                    session.add_all(array)
                     newSchedule.lessons = newSchedule.lessons + array
                     session.flush()
                 return newSchedule
@@ -106,7 +115,7 @@ def create_schedule(data: ScheduleCreate, current_user: Annotated[User, Depends(
 
                 
 @router.patch("/{schedule_id}/approve", tags=["Schedule", "Approve"])
-def approve_schedule(schedule_id: int, current_user: Annotated[User, Depends(get_current_active_user)]) -> ScheduleExtendedStub
+def approve_schedule(schedule_id: int, current_user: Annotated[User, Depends(get_current_active_user)]) -> ScheduleExtendedStub:
     if current_user.role in (UserRole.ADMIN, UserRole.PRINCIPAL):
         with get_session() as session:
             query = select(Schedule).where(Schedule.id == schedule_id)
@@ -120,5 +129,17 @@ def approve_schedule(schedule_id: int, current_user: Annotated[User, Depends(get
             return schedule
     else:
         raise HTTPException(401, "You're not authorized to approvie the schedule.")
+
+@router.delete("/{schedule_id}/delete", tags=["Schedule", "Delete"])
+def disable_schedule(schedule_id: int, current_user: Annotated[User, Depends(get_current_active_user)]) -> ScheduleExtendedStub:
+    if current_user.role in (UserRole.ADMIN, UserRole.PRINCIPAL):
+        with get_session() as session:
+            query = update(Schedule).where(Schedule.id == schedule_id).values(disabled=True).returning(Schedule)
+            result = session.execute(query).scalars().one_or_none()
+            session.flush()
+            if result is None:
+                raise HTTPException(404, "Schedule not found")
+            else:
+                return result
 
 

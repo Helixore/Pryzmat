@@ -10,7 +10,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
-    String,
+    String, Table, Column,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base
@@ -79,6 +79,13 @@ class RegisterCode(Base):
 # ============================================================
 # STUDENT CLASS
 # ============================================================
+
+student_parent = Table(
+    "student_parent",
+    Base.metadata,
+    Column("student_id", ForeignKey("students.id"), primary_key=True),
+    Column("parent_id", ForeignKey("parents.id"), primary_key=True),
+)
 
 class StudentClass(Base):
     __tablename__ = "student_classes"
@@ -222,6 +229,7 @@ class Subject(Base):
     name: Mapped[str] = mapped_column(String(32))
     hours: Mapped[int] = mapped_column(Integer)
     difficulty: Mapped[int] = mapped_column(Integer)
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="False")
 
     teacher_id: Mapped[int | None] = mapped_column(
         ForeignKey("teachers.id", ondelete="SET NULL"),
@@ -323,6 +331,7 @@ class Lesson(Base):
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     dateTimeFrom: Mapped[datetime] = mapped_column(DateTime)
     dateTimeTo: Mapped[datetime] = mapped_column(DateTime)
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False)
 
     schedule_id: Mapped[int] = mapped_column(
         ForeignKey("schedules.id", ondelete="CASCADE")
@@ -370,9 +379,10 @@ class Parent(User):
     email: Mapped[str] = mapped_column(String(255))
     address: Mapped[str] = mapped_column(String(256))
 
-    students: Mapped[list["Student"]] = relationship(
-        back_populates="parent",
-        foreign_keys="Student.parent_id",
+    students = relationship(
+        "Student",
+        secondary=student_parent,
+        back_populates="parents",
     )
 
     def __str__(self):
@@ -401,20 +411,17 @@ class Student(User):
     email: Mapped[str] = mapped_column(String(255))
     dateOfBirth: Mapped[date] = mapped_column(Date)
 
-    parent_id: Mapped[int | None] = mapped_column(
-        ForeignKey("parents.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
     address: Mapped[str] = mapped_column(String(256))
 
     studentClass_id: Mapped[int] = mapped_column(
         ForeignKey("student_classes.id", ondelete="RESTRICT")
     )
 
-    parent: Mapped["Parent | None"] = relationship(
+    
+    parents = relationship(
+        "Parent",
+        secondary=student_parent,
         back_populates="students",
-        foreign_keys=[parent_id],
     )
 
     student_class: Mapped["StudentClass"] = relationship(
@@ -537,6 +544,8 @@ class ConductEntry(Base):
         ),
         default=ConductEntryType.NEUTRAL,
     )
+
+    disabled: Mapped[bool] = mapped_column(Boolean)
 
     points: Mapped[int] = mapped_column(Integer, default=0)
 

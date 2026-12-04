@@ -1,4 +1,4 @@
-from models.stubs import SubjectStub, ScheduleStub
+from models.stubs import SubjectStub, ScheduleBasicStub
 from datetime import datetime
 from pydantic import BaseModel
 from typing import List
@@ -23,5 +23,6 @@ class LessonView(BaseModel):
     completed: bool
     dateTimeFrom: datetime
     dateTimeTo: datetime
-    schedule: ScheduleStub
+    disabled: bool
+    schedule: ScheduleBasicStub
     subject: SubjectStub

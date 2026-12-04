@@ -1,18 +1,18 @@
 from datetime import date
 import datetime
 from db_models.models import Teacher, Subject, Lesson, Schedule, Break
-import random, string
+import random, string, secrets
 from typing import List
 
 def return_registration_code(length=32):
     """Generates a random registration code of specified length."""
     characters = string.ascii_letters + string.digits
-    return ''.join(random.choice(characters) for _ in range(length))
+    return ''.join(secrets.choice(characters) for _ in range(length))
 
-def generate_schedule(subjects: List[Subject], teachers: List[(Teacher, int)], schedule: Schedule, breaks: List[Break], daily_limit_weight: int, teacher_wear_threshold: int, daily_lesson_target: int = 7, default_lesson_duration: int = 45):
+def generate_schedule(subjects: List[Subject], teachers: dict[Teacher, int], schedule: Schedule, breaks: List[Break], daily_limit_weight: int, teacher_wear_threshold: int, daily_lesson_target: int = 7, default_lesson_duration: int = 45):
     def is_weekday(d: datetime.date):
         return d.weekday() <= 4
-    schedule_lessons: List[List[Lesson]] = {}
+    schedule_lessons: List[List[Lesson]] = []
     total_days = (schedule.date_to - schedule.date_from).days + 1
     weight_limit = daily_limit_weight
     for day in range(total_days):
@@ -38,11 +38,11 @@ def make_lesson(dateTimeFrom: datetime, dateTimeTo: datetime, schedule: Schedule
     lesson.subject = subject
     return lesson
 
-def generate_daily_schedule(for_date: date, subjects: List[Subject], teachers: List[(Teacher, int)], schedule: Schedule, breaks: List[Break], daily_limit_weight: int, teacher_wear_threshold: int, daily_lesson_target: int = 7, default_lesson_duration: int = 45):
+def generate_daily_schedule(for_date: date, subjects: List[Subject], teachers: dict[Teacher, int], schedule: Schedule, breaks: List[Break], daily_limit_weight: int, teacher_wear_threshold: int, daily_lesson_target: int = 7, default_lesson_duration: int = 45):
     current_lesson = 1
     d_l = daily_limit_weight
     today: List[Lesson] = []
-    teacher_ordered: List[(Teacher, int)] = sorted(teachers, key=lambda item: item[1])
+    teacher_ordered = sorted(teachers.items(), key=lambda item: item[1])
     subjects_by_difficulty: dict[int, list[Subject]] = {}
     timestamp: datetime.datetime = datetime.datetime.combine(for_date, datetime.time(8,0,0))
     for subject in subjects:

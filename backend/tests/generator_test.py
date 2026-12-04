@@ -39,7 +39,7 @@ def test_basic_generation(
     subjects_and_teacher,
 ):
     subjects, teacher = subjects_and_teacher
-    teachers = [(teacher, 0)]
+    teachers = {teacher: 0}
 
     lessons, leftover_limit = generate_daily_schedule(
         for_date=datetime.datetime.now().date(),
@@ -69,7 +69,7 @@ def test_lesson_break(schedule, subjects_and_teacher):
     lessons, leftover_limit = generate_daily_schedule(
         for_date=datetime.datetime.now().date(),
         subjects=subjects,
-        teachers=[(teacher, 0)],
+        teachers={teacher: 0},
         schedule=schedule,
         breaks=[break_after_first],
         daily_limit_weight=15,
@@ -92,7 +92,7 @@ def test_uses_default_break(schedule, subjects_and_teacher):
     lessons, leftover_limit = generate_daily_schedule(
         for_date=datetime.datetime.now().date(),
         subjects=subjects,
-        teachers=[(teacher, 0)],
+        teachers={teacher: 0},
         schedule=schedule,
         breaks=[],
         daily_limit_weight=15,
@@ -127,7 +127,7 @@ def test_first_lesson_difficulty_is_one_or_two(
     lessons, leftover_limit = generate_daily_schedule(
         for_date=datetime.datetime.now().date(),
         subjects=[subject],
-        teachers=[(teacher, 0)],
+        teachers={teacher: 0},
         schedule=schedule,
         breaks=[],
         daily_limit_weight=difficulty,
@@ -188,7 +188,7 @@ def test_generate_schedule_carries_weight_between_weekdays_and_resets_weekend(mo
 
     generated = generate_schedule(
         subjects=subjects,
-        teachers=[(teacher, 0)],
+        teachers={teacher: 0},
         schedule=schedule,
         breaks=[],
         daily_limit_weight=10,
@@ -207,7 +207,7 @@ def test_generate_schedule_carries_weight_between_weekdays_and_resets_weekend(mo
 def test_week_generation(schedule, subjects_and_teacher):
     random.seed(42)
     subjects, teacher = subjects_and_teacher
-    teachers = [(teacher, 0)]
+    teachers = {teacher: 0}
     start_date = schedule.date_from
 
     total_lessons = []
@@ -248,7 +248,7 @@ def test_week_generation(schedule, subjects_and_teacher):
 def test_month_generation(schedule, subjects_and_teacher):
     random.seed(42)
     subjects, teacher = subjects_and_teacher
-    teachers = [(teacher, 0)]
+    teachers = {teacher: 0}
     year = schedule.date_from.year
     month = schedule.date_from.month
     days_in_month = calendar.monthrange(year, month)[1]
